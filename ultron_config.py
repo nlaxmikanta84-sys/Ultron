@@ -21,8 +21,8 @@ SETTINGS_FILE = DATA / "settings.json"
 
 DEFAULTS = {
     "GEMINI_API_KEY": "",
-    "GEMINI_MODEL": "gemini-2.5-flash",
-    "TTS_MODEL": "gemini-2.5-flash-preview-tts",
+    "GEMINI_MODEL": "gemini-3.5-flash-lite",
+    "TTS_MODEL": "gemini-3.8-flash-tts",
     "VOICE_NAME": "Kore",
     "GOOGLE_CLIENT_ID": "",
     "GOOGLE_CLIENT_SECRET": "",

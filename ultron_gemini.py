@@ -1,6 +1,7 @@
 """Features 3 + 2: Gemini brain (with function calling), Gemini TTS, Gemini STT (fallback)."""
 import base64
 import io
+import re
 import wave
 from datetime import datetime
 from zoneinfo import ZoneInfo
@@ -14,6 +15,42 @@ from ultron_config import UltronError
 
 API = "https://generativelanguage.googleapis.com/v1beta/models"
 MAX_TOOL_STEPS = 5
+
+# Google retires/limits models for new users over time, so we try a few in order.
+TEXT_FALLBACKS = ["gemini-3.5-flash-lite", "gemini-3.6-flash", "gemini-3.1-flash-lite", "gemini-2.5-flash"]
+TTS_FALLBACKS = ["gemini-3.8-flash-tts", "gemini-3.8-flash-lite-tts", "gemini-3.1-flash-tts-preview",
+                 "gemini-2.5-flash-preview-tts"]
+_good: dict = {}  # remembers which model worked, per kind
+
+
+def _is_model_problem(e: Exception) -> bool:
+    m = str(e).lower()
+    return any(k in m for k in ("no longer available", "not found", "is not supported", "not available to new",
+                                "unsupported model", "model is not"))
+
+
+def _call(kind: str, configured: str, fallbacks: list, build, timeout: int = 60) -> dict:
+    """Try the configured model first, then fallbacks, on 'model not available' type errors."""
+    order = [_good.get(kind), configured] + fallbacks
+    seen, last = set(), None
+    for model in [m for m in order if m]:
+        if model in seen:
+            continue
+        seen.add(model)
+        try:
+            data = _post(model, build(model), timeout)
+            _good[kind] = model
+            return data
+        except UltronError as e:
+            last = e
+            if not _is_model_problem(e):
+                raise
+    raise last or UltronError("Koi Gemini model nahi chala.")
+
+
+def _thinking(model: str) -> dict:
+    # Only 2.5 models take thinkingBudget; newer ones have their own (already low) defaults.
+    return {"thinkingConfig": {"thinkingBudget": 0}} if model.startswith("gemini-2.5") else {}
 
 SYSTEM_PROMPT = """You are ULTRON, a smart, witty personal assistant. Call the user 'boss'. Keep answers short.
 
@@ -78,12 +115,11 @@ def chat(history: list[dict], user_text: str, run_tool) -> tuple[str, list]:
     from ultron_tools import DECLARATIONS
 
     for _ in range(MAX_TOOL_STEPS):
-        data = _post(config.get("GEMINI_MODEL"), {
+        data = _call("text", config.get("GEMINI_MODEL"), TEXT_FALLBACKS, lambda m: {
             "systemInstruction": {"parts": [{"text": system_prompt()}]},
             "contents": contents,
             "tools": [{"functionDeclarations": DECLARATIONS}],
-            "generationConfig": {"temperature": 0.8, "maxOutputTokens": 1024,
-                                 "thinkingConfig": {"thinkingBudget": 0}},
+            "generationConfig": {"temperature": 0.8, "maxOutputTokens": 1024, **_thinking(m)},
         })
         cands = data.get("candidates") or []
         if not cands:
@@ -105,11 +141,13 @@ def chat(history: list[dict], user_text: str, run_tool) -> tuple[str, list]:
 
 def generate_text(prompt: str, json_mode: bool = False) -> str:
     """Plain one-shot generation (no tools); used for Shorts ideas."""
-    gen = {"temperature": 0.9, "maxOutputTokens": 2048, "thinkingConfig": {"thinkingBudget": 0}}
-    if json_mode:
-        gen["responseMimeType"] = "application/json"
-    data = _post(config.get("GEMINI_MODEL"), {"contents": [{"role": "user", "parts": [{"text": prompt}]}],
-                                              "generationConfig": gen})
+    def build(m):
+        gen = {"temperature": 0.9, "maxOutputTokens": 2048, **_thinking(m)}
+        if json_mode:
+            gen["responseMimeType"] = "application/json"
+        return {"contents": [{"role": "user", "parts": [{"text": prompt}]}], "generationConfig": gen}
+
+    data = _call("text", config.get("GEMINI_MODEL"), TEXT_FALLBACKS, build)
     parts = ((data.get("candidates") or [{}])[0].get("content") or {}).get("parts") or []
     return "".join(p.get("text", "") for p in parts).strip()
 
@@ -127,28 +165,32 @@ def pcm_to_wav(pcm: bytes, rate: int = 24000) -> bytes:
 
 def tts(text: str, voice: str | None = None) -> bytes:
     voice = voice or config.get("VOICE_NAME") or "Kore"
-    data = _post(config.get("TTS_MODEL"), {
+    data = _call("tts", config.get("TTS_MODEL"), TTS_FALLBACKS, lambda m: {
         "contents": [{"parts": [{"text": text[:1500]}]}],
         "generationConfig": {"responseModalities": ["AUDIO"], "speechConfig": {
             "voiceConfig": {"prebuiltVoiceConfig": {"voiceName": voice}}}},
     }, timeout=90)
     try:
         part = data["candidates"][0]["content"]["parts"][0]["inlineData"]
-        return pcm_to_wav(base64.b64decode(part["data"]), 24000)
+        rate = 24000
+        m = re.search(r"rate=(\d+)", part.get("mimeType", ""))
+        if m:
+            rate = int(m.group(1))
+        return pcm_to_wav(base64.b64decode(part["data"]), rate)
     except (KeyError, IndexError):
         raise UltronError("Gemini ne awaaz nahi di (TTS empty).")
 
 
 # --------------------------------------------------------------------- STT
 def transcribe(wav_bytes: bytes) -> str:
-    data = _post(config.get("GEMINI_MODEL"), {
+    data = _call("text", config.get("GEMINI_MODEL"), TEXT_FALLBACKS, lambda m: {
         "contents": [{"role": "user", "parts": [
             {"text": "Transcribe this audio exactly. It is Hinglish (Hindi + English). "
                      "Write Hindi words in Roman letters. Output only the transcript, nothing else. "
                      "If there is no speech, output nothing."},
             {"inlineData": {"mimeType": "audio/wav", "data": base64.b64encode(wav_bytes).decode()}},
         ]}],
-        "generationConfig": {"temperature": 0, "maxOutputTokens": 512, "thinkingConfig": {"thinkingBudget": 0}},
+        "generationConfig": {"temperature": 0, "maxOutputTokens": 512, **_thinking(m)},
     })
     parts = ((data.get("candidates") or [{}])[0].get("content") or {}).get("parts") or []
     return "".join(p.get("text", "") for p in parts).strip()
