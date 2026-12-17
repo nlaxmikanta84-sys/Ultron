@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>ULTRON</title>
+<meta name="theme-color" content="#030816">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="ULTRON">
+<link rel="manifest" href="/manifest.json">
+<link rel="icon" href="/icon-192.png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<div class="scanlines"></div>
+<div class="floor"><div class="grid"></div></div>
+
+<div id="boot" class="boot">
+  <div class="boot-orb"></div>
+  <div class="mono boot-title">ULTRON</div>
+  <button id="bootBtn" class="boot-btn mono">TAP TO INITIALIZE</button>
+  <div id="bootNote" class="mono tiny dim"></div>
+</div>
+
+<header class="top mono">
+  <div><span id="dot" class="dot"></span> <span id="statusTitle">ULTRON // OFFLINE</span></div>
+  <button id="settingsBtn" class="icon-btn" aria-label="Settings">&#9881;</button>
+</header>
+
+<main class="stage">
+  <div class="orb-wrap">
+    <div id="orb" class="orb" data-state="idle">
+      <span class="ring r1"></span><span class="ring r2"></span><span class="ring r3"></span>
+      <span class="core"></span>
+    </div>
+  </div>
+  <div id="stateLabel" class="mono state">STANDBY</div>
+  <div id="caption" class="mono caption"></div>
+  <div id="transcript" class="transcript" aria-live="polite"></div>
+</main>
+
+<footer class="dock">
+  <button id="wakeBtn" class="pill mono" aria-pressed="false">WAKE: OFF</button>
+  <button id="micBtn" class="mic" aria-label="Talk to Ultron">
+    <svg viewBox="0 0 24 24" width="34" height="34" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+      <rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>
+    </svg>
+  </button>
+  <button id="briefBtn" class="pill mono">BRIEFING</button>
+  <form id="typeForm" class="typebar">
+    <input id="typeInput" class="mono" type="text" placeholder="ya yahan type karo..." autocomplete="off">
+  </form>
+</footer>
+
+<section id="sheet" class="sheet" hidden>
+  <div class="sheet-head mono"><span>SETTINGS // ULTRON</span><button id="closeSheet" class="icon-btn">&#10005;</button></div>
+  <div class="sheet-body">
+    <h4 class="mono">ACCESS</h4>
+    <label>PIN (agar server par ULTRON_PIN set hai)<input id="s_pin" type="password" autocomplete="off"></label>
+
+    <h4 class="mono">GEMINI</h4>
+    <label>Gemini API key<input id="s_GEMINI_API_KEY" type="password" autocomplete="off" placeholder="AI Studio se free key"></label>
+    <label>Voice
+      <select id="s_VOICE_NAME"></select>
+    </label>
+    <button id="voiceTest" class="btn mono" type="button">TEST VOICE</button>
+    <label>Bolne ki bhasha (mic)
+      <select id="s_STT_LANG"><option value="hi-IN">Hindi + English (hi-IN)</option><option value="en-IN">English India (en-IN)</option></select>
+    </label>
+    <label class="row"><input id="s_speak" type="checkbox" checked> Replies bol kar sunao</label>
+    <label class="row"><input id="s_gemstt" type="checkbox"> Mic ke liye Gemini STT use karo (iPhone app me ON rakho)</label>
+
+    <h4 class="mono">GOOGLE (Gmail / Calendar / YouTube)</h4>
+    <label>Client ID<input id="s_GOOGLE_CLIENT_ID" type="text" autocomplete="off"></label>
+    <label>Client secret<input id="s_GOOGLE_CLIENT_SECRET" type="password" autocomplete="off"></label>
+    <div class="row2">
+      <button id="gConnect" class="btn mono" type="button">CONNECT GOOGLE</button>
+      <button id="gDisconnect" class="btn ghost mono" type="button">DISCONNECT</button>
+    </div>
+    <div id="gStatus" class="tiny dim mono"></div>
+
+    <h4 class="mono">PERSONAL</h4>
+    <label>City (weather)<input id="s_DEFAULT_CITY" type="text"></label>
+    <label>Stock watchlist (comma separated)<input id="s_STOCK_WATCHLIST" type="text"></label>
+    <label>YouTube handle<input id="s_YT_HANDLE" type="text"></label>
+    <label>YouTube API key (optional)<input id="s_YOUTUBE_API_KEY" type="password" autocomplete="off"></label>
+    <label>Timezone<input id="s_TIMEZONE" type="text"></label>
+
+    <button id="saveSettings" class="btn mono" type="button">SAVE SETTINGS</button>
+    <div id="saveNote" class="tiny dim mono"></div>
+
+    <h4 class="mono">TASKS.MD</h4>
+    <textarea id="tasksText" rows="7" class="mono"></textarea>
+    <button id="saveTasks" class="btn mono" type="button">SAVE TASKS</button>
+
+    <h4 class="mono">MEMORY</h4>
+    <div id="memList" class="memlist"></div>
+    <div class="tiny dim">Bolo: "yaad rakhna ..." to nayi memory judegi.</div>
+
+    <h4 class="mono">SHORTS UPLOAD</h4>
+    <input id="shortFile" type="file" accept="video/*">
+    <button id="shortUp" class="btn mono" type="button">UPLOAD VIDEO TO ULTRON</button>
+    <div id="shortNote" class="tiny dim mono"></div>
+    <div class="tiny dim">Phir bolo: "is video ko Shorts par upload karo".</div>
+  </div>
+</section>
+
+<script src="/app.js"></script>
+</body>
+</html>
