@@ -61,6 +61,10 @@ def connected() -> bool:
     return bool(_read_token().get("refresh_token"))
 
 
+def refresh_token() -> str:
+    return _read_token().get("refresh_token", "")
+
+
 def disconnect() -> None:
     try:
         TOKEN_FILE.unlink()

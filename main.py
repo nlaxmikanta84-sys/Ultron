@@ -1,5 +1,6 @@
 """ULTRON - run with:  python main.py"""
 import hmac
+import html
 import os
 import sys
 
@@ -180,9 +181,19 @@ def auth_callback(request: Request, code: str = "", state: str = "", error: str 
     if error or not code:
         return HTMLResponse(f"<h3>Google login cancel/fail: {error or 'no code'}</h3><a href='/'>Wapas</a>", 400)
     google.finish_auth(code, state, _redirect_uri(request))
-    return HTMLResponse("<body style='background:#050a18;color:#7df;font-family:monospace;padding:2rem'>"
-                        "<h2>ULTRON // GOOGLE CONNECTED</h2><p>Ab app par wapas jao.</p>"
-                        "<a style='color:#fff' href='/'>Open ULTRON</a></body>")
+    # Free hosting wipes files on sleep/restart. Show the refresh token ONCE so the boss can save it
+    # in Render as GOOGLE_REFRESH_TOKEN and stay logged in. It is only reachable right after a valid login.
+    rt = html.escape(google.refresh_token() or "")
+    return HTMLResponse(
+        "<body style='background:#050a18;color:#7df;font-family:monospace;padding:1.5rem;word-break:break-all'>"
+        "<h2>ULTRON // GOOGLE CONNECTED</h2>"
+        "<p>Login ho gaya. <b>Zaroori:</b> Render free par server sone ke baad login mit jata hai. "
+        "Neeche wala token copy karo, Render &rarr; Ultron &rarr; Environment me "
+        "<b>KEY</b> = <code>GOOGLE_REFRESH_TOKEN</code>, <b>VALUE</b> = ye token daalo, aur Save karo.</p>"
+        f"<textarea readonly rows='5' style='width:100%;background:#0a1630;color:#fff;border:1px solid #27e4ff;padding:8px' "
+        f"onclick='this.select()'>{rt}</textarea>"
+        "<p style='color:#f99'>Ye token kisi ko mat bhejna, chat me bhi nahi.</p>"
+        "<a style='color:#fff' href='/'>Open ULTRON</a></body>")
 
 
 app.include_router(api)
