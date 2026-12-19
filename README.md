@@ -220,3 +220,54 @@ memory.json             yaad ki hui baatein (apne aap banti hai)
 render.yaml, Procfile   deploy config
 tests/                  tests (python -m unittest discover tests)
 ```
+
+---
+
+## 10. Mythobharat video factory (roz ek Short apne aap)
+
+`ultron_factory.py` ek video banata hai: trending idea (Google Search se) -> Hindi script -> Gemini awaaz -> AI images
+-> captions ke saath video -> YouTube par **unlisted** upload. Ye GitHub Actions par chalta hai (free), Render par nahi.
+
+1. GitHub repo -> **Settings -> Secrets and variables -> Actions -> New repository secret**: `GEMINI_API_KEY`
+   (upload ke liye baad me `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REFRESH_TOKEN`; optional `PEXELS_API_KEY`).
+2. Repo me `.github/workflows/daily.yml` file banao (Add file -> Create new file).
+3. **Actions** tab -> **ULTRON daily short** -> **Run workflow** -> `dry_run = true` -> video **Artifacts** me download karo.
+4. Video sahi lage to `dry_run = false` se ek baar upload test karo. Roz ka auto-upload chalu karne ke liye
+   **Settings -> Secrets and variables -> Actions -> Variables** me `AUTO_UPLOAD` = `true` banao.
+
+Dhyan: Google ke naye API projects ki upload ki hui videos audit tak private reh sakti hain. YouTube AI content ka
+disclosure (`containsSyntheticMedia`) ye script khud lagati hai. Ek jaisi videos roz mat banwana, dekh kar publish karo.
+
+
+## 11. About me note aur Spotify
+
+- **About me:** Settings me **MERE BAARE MEIN** box me apne baare me likho. Ultron har jawab me dhyan rakhta hai.
+  Render restart par ye mit sakta hai, isliye pakka rakhne ke liye Render **Environment** me `ABOUT_ME` naam ka variable banao aur wahi text value me daalo.
+  Apni personal baatein public GitHub repo me mat rakho.
+- **Spotify:** bolo "Arijit Singh ke gaane bajao". Ultron **Spotify kholo** button dikhata hai, tap karo aur gaana chalu karo.
+
+
+## 12. Channel manager (comment reply + subscriber alert)
+
+`ultron_channel.py` har 30 minute GitHub Actions par chalta hai (`.github/workflows/channel.yml`):
+- **Naya subscriber** aaye to phone par notification (ntfy app).
+- **Naye comments** ka chhota, friendly reply (comment ki hi bhasha me). Spam, links, gaali wale comments skip.
+- Reply tabhi post hote hain jab GitHub repo variable `COMMENT_AUTO_REPLY` = `true` ho. Pehle dry run chalao.
+
+Secrets: `GEMINI_API_KEY`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REFRESH_TOKEN`, `NTFY_TOPIC`.
+Comments ke liye Google dobara connect karna padta hai (nayi permission `youtube.force-ssl`).
+
+## 13. SEO, 40-50 second Short, background music
+
+- Har Short banne se pehle **SEO step** chalta hai: YouTube search-box ke asli suggestions dekhta hai, phir title, description, 15 tags aur 3-5 hashtags unhi searches ke hisaab se likhta hai. SEO fail ho jaye to script ka apna metadata use hota hai.
+- Script **100-125 shabd** (40-50 second) ki hoti hai: pehle second mein hook, beech mein open loop, aakhir mein wapas shuruat se judta hai (loop).
+- **Background music (optional):** repo mein `assets/bg.mp3` rakho. Wo awaaz ke neeche halka (12%) bajega. Sirf wahi music lagao jiska tumhe haq hai. Volume badalna ho to GitHub variable `BG_MUSIC_VOLUME` (jaise `0.08`).
+- **Public upload:** GitHub → Settings → Variables → `YT_PRIVACY` = `public`. Jab tak Google audit na ho, API se upload kiye video private reh sakte hain.
+
+## 14. Lambe videos (watch hours ke liye)
+
+- `ultron_longform.py` 8-10 minute ka 16:9 video banata hai: 8 chapter, har chapter ke end par agla chapter dekhne ki wajah, beech mein twist, character dialogue, har beat ki 2 images, Hindi captions, thumbnail, aur description mein **YouTube chapters (timestamps)**.
+- Workflow: `.github/workflows/long.yml` (Somvar, Budhvar, Shukravar dopahar 12 baje). Pehle **Run workflow** se `dry_run = true` chalao aur Artifacts se `long.mp4` aur `thumbnail.jpg` dekho.
+- **Upload private hota hai** (GitHub variable `LONG_PRIVACY`, default `private`). Phone par ntfy alert aata hai, tum YouTube Studio me dekh ke **Public** dabate ho. Isse galat video public nahi jata aur API audit ki dikkat bhi nahi aati.
+- Roz upload ke liye GitHub variable `LONG_AUTO_UPLOAD` = `true`.
+- Sirf **public lambe videos** ka watch time 4,000 ghante me ginta hai. Shorts feed ka watch time nahi ginta.
