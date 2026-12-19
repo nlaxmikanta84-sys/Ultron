@@ -1,4 +1,5 @@
 """Features 3 + 2: Gemini brain (with function calling), Gemini TTS, Gemini STT (fallback)."""
+import time
 import base64
 import io
 import re
@@ -10,6 +11,7 @@ import requests
 
 import ultron_config as config
 import ultron_memory as memory
+import ultron_about as about
 import ultron_tasks as tasks
 from ultron_config import UltronError
 
@@ -26,7 +28,9 @@ _good: dict = {}  # remembers which model worked, per kind
 def _is_model_problem(e: Exception) -> bool:
     m = str(e).lower()
     return any(k in m for k in ("no longer available", "not found", "is not supported", "not available to new",
-                                "unsupported model", "model is not"))
+                                "unsupported model", "model is not",
+                                "high demand", "overloaded", "unavailable", "try again later",
+                                "free limit poori", "resource has been exhausted", "quota"))
 
 
 def _call(kind: str, configured: str, fallbacks: list, build, timeout: int = 60) -> dict:
@@ -68,6 +72,9 @@ Right now: {now}
 Things the boss asked you to remember:
 {memory}
 
+About the boss (written by him, treat as true, use naturally, never recite it all):
+{about}
+
 Boss's tasks.md (standing to-do list for you, mention or act on these when relevant):
 {tasks}
 """
@@ -76,19 +83,25 @@ Boss's tasks.md (standing to-do list for you, mention or act on these when relev
 def system_prompt() -> str:
     tz = ZoneInfo(config.get("TIMEZONE"))
     now = datetime.now(tz).strftime("%A, %d %B %Y, %I:%M %p (%Z)")
-    return SYSTEM_PROMPT.format(now=now, memory=memory.as_prompt(), tasks=tasks.as_prompt())
+    return SYSTEM_PROMPT.format(now=now, memory=memory.as_prompt(), tasks=tasks.as_prompt(), about=about.as_prompt())
 
 
 def _post(model: str, payload: dict, timeout: int = 60) -> dict:
     key = config.get("GEMINI_API_KEY")
     if not key:
         raise UltronError("GEMINI_API_KEY nahi mila. .env file me daalo ya Settings me paste karo.")
-    try:
-        r = requests.post(f"{API}/{model}:generateContent",
-                          headers={"x-goog-api-key": key, "Content-Type": "application/json"},
-                          json=payload, timeout=timeout)
-    except requests.RequestException as e:
-        raise UltronError(f"Gemini tak pahunch nahi paya (internet?): {e.__class__.__name__}")
+    r = None
+    for attempt in (0, 1):   # ek baar turant retry agar server busy ho (500/503/504)
+        try:
+            r = requests.post(f"{API}/{model}:generateContent",
+                              headers={"x-goog-api-key": key, "Content-Type": "application/json"},
+                              json=payload, timeout=timeout)
+        except requests.RequestException as e:
+            raise UltronError(f"Gemini tak pahunch nahi paya (internet?): {e.__class__.__name__}")
+        if r.status_code in (500, 503, 504) and attempt == 0:
+            time.sleep(1.2)
+            continue
+        break
     if r.status_code != 200:
         try:
             msg = r.json()["error"]["message"]

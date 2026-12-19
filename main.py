@@ -18,6 +18,7 @@ import ultron_config as config
 import ultron_gemini as gemini
 import ultron_google as google
 import ultron_memory as memory
+import ultron_about as about
 import ultron_tasks as tasks
 import ultron_tools as tools
 from ultron_config import UltronError
@@ -75,6 +76,17 @@ class TextIn(BaseModel):
 def put_tasks(body: TextIn):
     tasks.write_raw(body.text[:20000])
     return {"ok": True, "pending": tasks.pending()}
+
+
+@api.get("/about")
+def get_about():
+    return {"text": about.read_raw()}
+
+
+@api.put("/about")
+def put_about(body: TextIn):
+    about.write_raw(body.text)
+    return {"ok": True}
 
 
 # ----------------------------------------------------------- 2/3. voice + brain

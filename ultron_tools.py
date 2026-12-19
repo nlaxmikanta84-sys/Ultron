@@ -62,6 +62,12 @@ DECLARATIONS = [
      "parameters": {"type": "OBJECT", "properties": {
          "phone": {"type": _S, "description": "Number with country code, digits only. Omit to let boss pick contact."},
          "message": {"type": _S}}, "required": ["message"]}},
+    {"name": "spotify_play",
+     "description": "Open Spotify with a song, artist, album or playlist search so the boss can play it. "
+                    "Use for 'gaana bajao', 'play ... on Spotify'. The boss taps the button to open the Spotify app.",
+     "parameters": {"type": "OBJECT", "properties": {
+         "query": {"type": _S, "description": "Song / artist / album / playlist / mood, e.g. 'Arijit Singh' or 'lofi study'"}},
+         "required": ["query"]}},
     {"name": "stock_quote",
      "description": "Latest price and today's change for a ticker. Yahoo symbols: AAPL, RELIANCE.NS, TCS.NS, ^NSEI.",
      "parameters": {"type": "OBJECT", "properties": {"ticker": {"type": _S}}, "required": ["ticker"]}},
@@ -224,6 +230,12 @@ def run(name: str, args: dict, actions: list):
             url = whatsapp_link(args["message"], args.get("phone"))
             actions.append({"type": "open_url", "label": "WhatsApp kholo", "url": url})
             return {"prepared": True, "note": "Boss ko screen par button dikh raha hai, wo tap karega."}
+        if name == "spotify_play":
+            q = str(args.get("query", "")).strip()[:150]
+            if not q:
+                return {"error": "Kya bajana hai? Gaane ya artist ka naam batao."}
+            actions.append({"type": "open_url", "label": "Spotify kholo", "url": "https://open.spotify.com/search/" + quote(q)})
+            return {"prepared": True, "query": q, "note": "Boss ko Spotify kholne ka button dikh raha hai, wahan gaana tap karke bajayega."}
         if name == "stock_quote":
             return stock_quote(args["ticker"])
         if name == "weather":
