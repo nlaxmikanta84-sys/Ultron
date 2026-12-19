@@ -350,6 +350,7 @@ async function loadSettings() {
     $("gStatus").textContent = (g.connected ? "GOOGLE: CONNECTED. " : "GOOGLE: not connected. ") +
       "Google Console me ye Redirect URI daalo: " + location.origin + "/auth/callback";
     $("tasksText").value = (await api("/api/tasks")).text;
+    $("aboutText").value = (await api("/api/about")).text;
     renderMemory((await api("/api/memory")).facts);
   } catch (_) {}
 }
@@ -429,6 +430,7 @@ document.addEventListener("DOMContentLoaded", () => {
     ttsCooldown = 0; await speak("Haan boss, main Ultron hoon. Awaaz kaisi lagi?", { force: true });
   };
   $("saveTasks").onclick = async () => { await api("/api/tasks", { method: "PUT", json: { text: $("tasksText").value } }); $("saveNote").textContent = "Tasks saved ✔"; };
+  $("saveAbout").onclick = async () => { await api("/api/about", { method: "PUT", json: { text: $("aboutText").value } }); $("saveNote").textContent = "About me saved ✔"; };
   $("gConnect").onclick = async () => { await saveSettings(); location.href = "/auth/google" + (pin ? "?pin=" + encodeURIComponent(pin) : ""); };
   $("gDisconnect").onclick = async () => { await api("/api/google/disconnect", { method: "POST" }); loadSettings(); };
   $("shortUp").onclick = async () => {
