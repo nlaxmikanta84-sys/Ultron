@@ -37,8 +37,12 @@ STYLE = ("vertical 9:16 cinematic photorealistic 3D render, Unreal Engine 5 look
          "no text, no letters, no watermark, no captions")
 
 
+_T0 = time.monotonic()
+
+
 def log(*a):
-    print("[factory]", *a, flush=True)
+    t = int(time.monotonic() - _T0)
+    print(f"[factory +{t // 60}:{t % 60:02d}]", *a, flush=True)
 
 
 class FactoryError(Exception):
@@ -53,15 +57,15 @@ def _model_problem(msg: str) -> bool:
                                 "try again later", "quota", "exhausted"))
 
 
-def gem_post(model: str, payload: dict, timeout: int = 120) -> dict:
+def gem_post(model: str, payload: dict, timeout: int = 120, retries: int = 3, wait_step: int = 20) -> dict:
     key = os.getenv("GEMINI_API_KEY")
     if not key:
         raise FactoryError("GEMINI_API_KEY set nahi hai.")
-    for attempt in range(4):
+    for attempt in range(retries + 1):
         r = requests.post(f"{API}/{model}:generateContent", json=payload, timeout=timeout,
                           headers={"x-goog-api-key": key, "Content-Type": "application/json"})
-        if r.status_code in (429, 500, 503) and attempt < 3:
-            wait = 20 * (attempt + 1)
+        if r.status_code in (429, 500, 503) and attempt < retries:
+            wait = wait_step * (attempt + 1)
             log(f"{model}: HTTP {r.status_code}, {wait}s ruk ke dobara")
             time.sleep(wait)
             continue
@@ -398,7 +402,15 @@ def pexels_image(query: str, path: pathlib.Path) -> bool:
         return False
 
 
+_IMG_DEAD: set = set()       # models that keep failing (limit / overload / retired) are skipped for the rest of the run
+_IMG_STRIKES: dict = {}
+_IMG_DEADLINE: list = [None]  # time budget for the whole image stage (IMAGE_BUDGET_SEC)
+
+
 def gemini_image(prompt: str, path: pathlib.Path) -> bool:
+    """One image. Never burns more than ~2 minutes: rate limits make a model 'dead' after 2 strikes instead of waiting."""
+    if _IMG_DEADLINE[0] and time.monotonic() > _IMG_DEADLINE[0]:
+        return False
     wide = W > H
     style = STYLE.replace("vertical 9:16", "horizontal 16:9") if wide else STYLE
     variants = [
@@ -406,33 +418,57 @@ def gemini_image(prompt: str, path: pathlib.Path) -> bool:
         {"responseModalities": ["TEXT", "IMAGE"]},
     ]
     for model in IMAGE_MODELS:
+        if model in _IMG_DEAD:
+            continue
         for gen in variants:
             try:
                 data = gem_post(model, {"contents": [{"parts": [{"text": f"{prompt}. Style: {style}"}]}],
-                                        "generationConfig": gen}, timeout=120)
-            except FactoryError as e:
-                if _model_problem(str(e)):
+                                        "generationConfig": gen}, timeout=90, retries=1, wait_step=8)
+            except (FactoryError, requests.RequestException) as e:
+                msg = str(e)
+                if _model_problem(msg) or isinstance(e, requests.RequestException):
+                    gone = any(k in msg.lower() for k in ("not found", "no longer available", "not supported", "unsupported"))
+                    _IMG_STRIKES[model] = _IMG_STRIKES.get(model, 0) + (2 if gone else 1)
+                    if _IMG_STRIKES[model] >= 2:
+                        _IMG_DEAD.add(model)
+                        log(f"image model {model} band (baar-baar fail): {msg[:90]}")
                     break  # next model
                 continue  # next generationConfig variant
             for p in ((data.get("candidates") or [{}])[0].get("content") or {}).get("parts") or []:
                 inline = p.get("inlineData") or p.get("inline_data")
                 if inline and inline.get("data"):
                     path.write_bytes(base64.b64decode(inline["data"]))
+                    _IMG_STRIKES[model] = 0
                     return True
     return False
 
 
 def make_images(scenes: list, folder: pathlib.Path) -> list:
-    paths = []
+    """Per scene: AI image -> Pexels -> reuse an earlier image of this video -> gradient. Time-boxed by IMAGE_BUDGET_SEC."""
+    import shutil
+    _IMG_DEAD.clear()
+    _IMG_STRIKES.clear()
+    _IMG_DEADLINE[0] = time.monotonic() + float(os.getenv("IMAGE_BUDGET_SEC", "1500"))
+    paths, good = [], []
     for i, s in enumerate(scenes):
         p = folder / f"scene{i}.img"
         how = "gemini"
-        if not gemini_image(s.get("image_prompt") or s.get("stock_query") or "ancient Indian temple at dawn", p):
+        if s.get("reuse_prev") and paths:
+            shutil.copy(paths[-1], p)       # same picture, the next shot zooms the other way
+            how = "reuse"
+        elif gemini_image(s.get("image_prompt") or s.get("stock_query") or "ancient Indian temple at dawn", p):
+            good.append(p)
+        else:
             how = "pexels"
-            if not pexels_image(s.get("stock_query") or "temple india", p):
+            if pexels_image(s.get("stock_query") or "temple india", p):
+                good.append(p)
+            elif good:
+                how = "reuse"
+                shutil.copy(good[i % len(good)], p)
+            else:
                 how = "gradient"
                 gradient_image(p, i)
-        log(f"scene {i + 1}: image via {how}")
+        log(f"scene {i + 1}/{len(scenes)}: image via {how}")
         paths.append(p)
     return paths
 

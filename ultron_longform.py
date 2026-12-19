@@ -21,6 +21,8 @@ from ultron_factory import FactoryError, TEXT_MODELS, gem_try, log, parse_json, 
 OUT = pathlib.Path(os.getenv("OUT_DIR", "out"))
 CHAPTERS = int(os.getenv("LONG_CHAPTERS", "8"))
 BEATS = int(os.getenv("LONG_BEATS", "3"))
+SHOTS_PER_BEAT = int(os.getenv("LONG_SHOTS_PER_BEAT", "2"))      # picture changes per beat
+IMAGES_PER_BEAT = int(os.getenv("LONG_IMAGES_PER_BEAT", "1"))    # new AI images per beat (2 = more variety, more quota)
 
 
 # ------------------------------------------------------------------------------ helpers
@@ -153,14 +155,18 @@ def to_shots(beats: list) -> list:
     for b in beats:
         ps = b["image_prompts"]
         words = b["narration"].split()
-        k = len(ps)
+        k = max(1, min(SHOTS_PER_BEAT, 3))
         per = max(1, -(-len(words) // k))
-        for j, p in enumerate(ps):
+        for j in range(k):
             chunk = " ".join(words[j * per:(j + 1) * per])
             if not chunk and j:
                 continue
-            shots.append({"speaker": "Narrator", "narration": chunk, "image_prompt": p,
-                          "stock_query": "ancient india temple", "chapter": b["chapter"], "_beat": b})
+            # AI images are the slow, rate-limited part: by default 1 new image per beat, the next shot reuses it
+            # and zooms the other way (the cut still happens every ~12 s).
+            new_img = j < IMAGES_PER_BEAT
+            shots.append({"speaker": "Narrator", "narration": chunk, "image_prompt": ps[min(j, len(ps) - 1)],
+                          "stock_query": "ancient india temple", "chapter": b["chapter"], "_beat": b,
+                          "reuse_prev": not new_img})
     for sh in shots:   # equal time share of the beat for each of its shots
         b = sh["_beat"]
         sh["_dur"] = b["_dur"] / sum(1 for x in shots if x["_beat"] is b)
