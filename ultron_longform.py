@@ -326,6 +326,7 @@ def main() -> int:
     desc = (seo.get("description") if seo.get("used") else "") or f"{idea['topic']}\n\nMythobharat ko follow karein."
     if chapters:
         desc += "\n\n" + chapters
+    desc += F.credits_text()
     meta = {"title": title[:95], "description": desc, "hashtags": seo.get("hashtags", ["#Mythobharat", "#Itihaas", "#Hindi"]),
             "tags": seo.get("tags", []), "topic": idea["topic"], "facts": idea.get("facts", []),
             "seconds": round(total, 1), "minutes": round(total / 60, 1), "chapters": chapters,

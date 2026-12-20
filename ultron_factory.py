@@ -442,8 +442,46 @@ def pixabay_image(query: str, path: pathlib.Path) -> bool:
         return False
 
 
+PHOTO_CREDITS: list = []   # "Photo by X on Unsplash" lines; added to the video description (Unsplash rules)
+
+
+def unsplash_image(query: str, path: pathlib.Path) -> bool:
+    """Free key (UNSPLASH_ACCESS_KEY). Demo limit is 50 requests/hour; attribution is added automatically."""
+    key = os.getenv("UNSPLASH_ACCESS_KEY")
+    if not key:
+        return False
+    try:
+        hdr = {"Authorization": f"Client-ID {key}", "Accept-Version": "v1"}
+        r = requests.get("https://api.unsplash.com/search/photos", headers=hdr, timeout=30,
+                         params={"query": query[:90], "per_page": 15, "content_filter": "high",
+                                 "orientation": "landscape" if W > H else "portrait"})
+        res = r.json().get("results") or []
+        if not res:
+            return False
+        fresh = [x for x in res if x["id"] not in _USED_STOCK] or res
+        p = random.choice(fresh)
+        _USED_STOCK.add(p["id"])
+        path.write_bytes(requests.get(p["urls"]["regular"], timeout=60).content)
+        try:   # Unsplash asks apps to report downloads
+            requests.get(p["links"]["download_location"], headers=hdr, timeout=15)
+        except Exception:
+            pass
+        name = (p.get("user") or {}).get("name") or "Unsplash photographer"
+        line = f"Photo by {name} on Unsplash"
+        if line not in PHOTO_CREDITS:
+            PHOTO_CREDITS.append(line)
+        return True
+    except Exception as e:
+        log("unsplash fail:", e.__class__.__name__)
+        return False
+
+
+def credits_text() -> str:
+    return ("\n\nPhoto credits: " + "; ".join(PHOTO_CREDITS[:25])) if PHOTO_CREDITS else ""
+
+
 def stock_image(query: str, path: pathlib.Path) -> bool:
-    return pexels_image(query, path) or pixabay_image(query, path)
+    return pexels_image(query, path) or pixabay_image(query, path) or unsplash_image(query, path)
 
 
 _IMG_DEAD: set = set()       # models that keep failing (limit / overload / retired) are skipped for the rest of the run
@@ -685,7 +723,7 @@ def main() -> int:
         f.unlink(missing_ok=True)
     work.rmdir()
 
-    meta = {"title": script["title"], "description": script.get("description", ""),
+    meta = {"title": script["title"], "description": script.get("description", "") + credits_text(),
             "hashtags": script.get("hashtags", []), "tags": script.get("tags", []), "topic": idea["topic"], "facts": idea.get("facts", []),
             "script": [s["narration"] for s in script["scenes"]], "seconds": round(dur, 1),
             "seo_keywords": seo.get("keywords", [])}
