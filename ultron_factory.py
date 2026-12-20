@@ -399,7 +399,7 @@ def pexels_image(query: str, path: pathlib.Path) -> bool:
         return False
     try:
         r = requests.get("https://api.pexels.com/v1/search", headers={"Authorization": key}, timeout=30,
-                         params={"query": query, "orientation": "portrait", "per_page": 8})
+                         params={"query": query, "orientation": "landscape" if W > H else "portrait", "per_page": 8})
         photos = r.json().get("photos") or []
         if not photos:
             return False
@@ -409,6 +409,31 @@ def pexels_image(query: str, path: pathlib.Path) -> bool:
     except Exception as e:
         log("pexels fail:", e.__class__.__name__)
         return False
+
+
+def pixabay_image(query: str, path: pathlib.Path) -> bool:
+    """Free alternative to Pexels (key: PIXABAY_API_KEY). Photos only, safe search on."""
+    key = os.getenv("PIXABAY_API_KEY")
+    if not key:
+        return False
+    try:
+        r = requests.get("https://pixabay.com/api/", timeout=30,
+                         params={"key": key, "q": query[:90], "image_type": "photo", "safesearch": "true",
+                                 "orientation": "horizontal" if W > H else "vertical", "per_page": 20, "min_width": 1000})
+        hits = r.json().get("hits") or []
+        if not hits:
+            return False
+        h = random.choice(hits)
+        url = h.get("largeImageURL") or h.get("webformatURL")
+        path.write_bytes(requests.get(url, timeout=60).content)
+        return True
+    except Exception as e:
+        log("pixabay fail:", e.__class__.__name__)
+        return False
+
+
+def stock_image(query: str, path: pathlib.Path) -> bool:
+    return pexels_image(query, path) or pixabay_image(query, path)
 
 
 _IMG_DEAD: set = set()       # models that keep failing (limit / overload / retired) are skipped for the rest of the run
@@ -435,6 +460,8 @@ def gemini_image(prompt: str, path: pathlib.Path) -> bool:
                                         "generationConfig": gen}, timeout=90, retries=1, wait_step=8)
             except (FactoryError, requests.RequestException) as e:
                 msg = str(e)
+                if model not in _IMG_STRIKES:
+                    log(f"image {model} pehli error: {msg[:160]}")
                 if _model_problem(msg) or isinstance(e, requests.RequestException):
                     gone = any(k in msg.lower() for k in ("not found", "no longer available", "not supported", "unsupported"))
                     _IMG_STRIKES[model] = _IMG_STRIKES.get(model, 0) + (2 if gone else 1)
@@ -469,7 +496,7 @@ def make_images(scenes: list, folder: pathlib.Path) -> list:
             good.append(p)
         else:
             how = "pexels"
-            if pexels_image(s.get("stock_query") or "temple india", p):
+            if stock_image(s.get("stock_query") or "temple india", p):
                 good.append(p)
             elif good:
                 how = "reuse"
