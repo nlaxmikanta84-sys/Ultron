@@ -37,6 +37,7 @@ jobs:
           GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
           GOOGLE_REFRESH_TOKEN: ${{ secrets.GOOGLE_REFRESH_TOKEN }}
           PEXELS_API_KEY: ${{ secrets.PEXELS_API_KEY }}
+          PIXABAY_API_KEY: ${{ secrets.PIXABAY_API_KEY }}
           NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
           VOICE_NAME: ${{ vars.VOICE_NAME }}
           LONG_PRIVACY: ${{ vars.LONG_PRIVACY || 'private' }}
