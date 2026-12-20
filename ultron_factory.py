@@ -386,11 +386,22 @@ def gradient_image(path: pathlib.Path, seed: int):
     for y in range(H):
         t = (y / H) ** 1.6
         px.line([(0, y), (W, y)], fill=tuple(int(a + (b - a) * t) for a, b in zip(c1, c2)))
-    cx, cy = W // 2, int(H * 0.42)
-    for i in range(9, 0, -1):
-        r = i * 70
+    cx, cy = int(W * rnd.uniform(0.3, 0.7)), int(H * rnd.uniform(0.3, 0.55))
+    for i in range(rnd.randint(5, 10), 0, -1):
+        r = i * rnd.choice((55, 70, 90))
         px.ellipse([cx - r, cy - r, cx + r, cy + r], outline=(255, 200, 90), width=2)
     img.save(path, "JPEG", quality=90)
+
+
+_USED_STOCK: set = set()
+
+
+def _pick_new(urls: list):
+    """Pick a photo not used earlier in this video."""
+    fresh = [u for u in urls if u not in _USED_STOCK] or urls
+    u = random.choice(fresh)
+    _USED_STOCK.add(u)
+    return u
 
 
 def pexels_image(query: str, path: pathlib.Path) -> bool:
@@ -403,7 +414,7 @@ def pexels_image(query: str, path: pathlib.Path) -> bool:
         photos = r.json().get("photos") or []
         if not photos:
             return False
-        url = random.choice(photos)["src"]["large2x"]
+        url = _pick_new([p["src"]["large2x"] for p in photos])
         path.write_bytes(requests.get(url, timeout=60).content)
         return True
     except Exception as e:
@@ -423,8 +434,7 @@ def pixabay_image(query: str, path: pathlib.Path) -> bool:
         hits = r.json().get("hits") or []
         if not hits:
             return False
-        h = random.choice(hits)
-        url = h.get("largeImageURL") or h.get("webformatURL")
+        url = _pick_new([h.get("largeImageURL") or h.get("webformatURL") for h in hits])
         path.write_bytes(requests.get(url, timeout=60).content)
         return True
     except Exception as e:
@@ -482,18 +492,20 @@ def gemini_image(prompt: str, path: pathlib.Path) -> bool:
 def make_images(scenes: list, folder: pathlib.Path) -> list:
     """Per scene: AI image -> Pexels -> reuse an earlier image of this video -> gradient. Time-boxed by IMAGE_BUDGET_SEC."""
     import shutil
+    _USED_STOCK.clear()
     _IMG_DEAD.clear()
     _IMG_STRIKES.clear()
     _IMG_DEADLINE[0] = time.monotonic() + float(os.getenv("IMAGE_BUDGET_SEC", "1500"))
-    paths, good = [], []
+    paths, good, ai = [], [], set()
     for i, s in enumerate(scenes):
         p = folder / f"scene{i}.img"
         how = "gemini"
-        if s.get("reuse_prev") and paths:
+        if s.get("reuse_prev") and paths and (len(paths) - 1) in ai:
             shutil.copy(paths[-1], p)       # same picture, the next shot zooms the other way
             how = "reuse"
         elif gemini_image(_safety.clean_image_prompt(s.get("image_prompt") or s.get("stock_query") or "ancient Indian temple at dawn"), p):
             good.append(p)
+            ai.add(i)
         else:
             how = "pexels"
             if stock_image(s.get("stock_query") or "temple india", p):

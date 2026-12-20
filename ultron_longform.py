@@ -122,9 +122,9 @@ def write_chapter(idea: dict, ol: dict, i: int, prev_tail: str) -> list:
         f"Rules: exactly {BEATS} beats. Each beat = 50-60 spoken Hindi words (Devanagari), short punchy sentences, vivid, no filler. "
         "Mostly the Narrator; characters may speak a short first-person line when it adds drama (speaker = the character's name, with gender). "
         "End the chapter with a line that makes people want the next chapter. Respectful to all faiths.\n"
-        "Each beat gets exactly 2 image_prompts: ENGLISH, one vivid cinematic realistic 3D render each (different camera angles), "
+        "Each beat also gets a stock_query: 2-3 plain ENGLISH words for a free stock-photo search that matches the scene visually (e.g. 'ancient temple sunrise', 'river valley mist', 'old stone fort', 'forest path', 'sacred fire') - never names of gods, people or brands.\nEach beat gets exactly 2 image_prompts: ENGLISH, one vivid cinematic realistic 3D render each (different camera angles), "
         "dramatic lighting, no text in the image; repeat the full 'look' of any character who appears so they look the same everywhere.\n"
-        'Reply ONLY JSON: {"beats": [{"speaker": "Narrator", "gender": "male", "narration": "", "image_prompts": ["", ""]}]}')
+        'Reply ONLY JSON: {"beats": [{"speaker": "Narrator", "gender": "male", "narration": "", "stock_query": "", "image_prompts": ["", ""]}]}')
     data = ask_json(prompt, f"chapter {i + 1}", temperature=0.8, tokens=4096)
     beats = [b for b in data.get("beats", []) if str(b.get("narration", "")).strip()]
     if not beats:
@@ -149,6 +149,19 @@ def write_script(idea: dict, ol: dict) -> list:
 
 
 # ------------------------------------------------------------------------------ shots + chapters
+_FALLBACK_Q = ["ancient temple sunrise", "river valley mist", "old stone fort", "forest path sunlight", "sacred fire flames",
+               "mountain clouds", "temple lamps night", "desert dunes sunset"]
+
+
+def _b_query(b: dict, alt: bool = False) -> str:
+    q = str(b.get("stock_query") or "").strip()
+    if not q:
+        q = _FALLBACK_Q[(b.get("chapter", 0) * 3 + (1 if alt else 0)) % len(_FALLBACK_Q)]
+    elif alt:
+        q = q + " landscape"
+    return q
+
+
 def to_shots(beats: list) -> list:
     """Each beat has 2 images; split its narration (for captions) and its real audio time across them."""
     shots = []
@@ -165,7 +178,7 @@ def to_shots(beats: list) -> list:
             # and zooms the other way (the cut still happens every ~12 s).
             new_img = j < IMAGES_PER_BEAT
             shots.append({"speaker": "Narrator", "narration": chunk, "image_prompt": ps[min(j, len(ps) - 1)],
-                          "stock_query": "ancient india temple", "chapter": b["chapter"], "_beat": b,
+                          "stock_query": (_b_query(b) if j == 0 else _b_query(b, alt=True)), "chapter": b["chapter"], "_beat": b,
                           "reuse_prev": not new_img})
     for sh in shots:   # equal time share of the beat for each of its shots
         b = sh["_beat"]
