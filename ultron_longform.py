@@ -43,7 +43,11 @@ def ask_json(prompt: str, what: str, temperature: float = 0.8, search: bool = Fa
             raise
         log(f"{what}: search ke saath fail, bina search ke:", e)
         data = gem_try(TEXT_MODELS, lambda m: build(m, False), what)
-    return parse_json(parts_text(data))
+    out = parse_json(parts_text(data))
+    # Gemini sometimes wraps the answer in a list: [ {...} ]
+    if isinstance(out, list) and len(out) == 1 and isinstance(out[0], dict):
+        out = out[0]
+    return out
 
 
 def fmt_time(sec: float) -> str:
@@ -126,7 +130,10 @@ def write_chapter(idea: dict, ol: dict, i: int, prev_tail: str) -> list:
         "dramatic lighting, no text in the image; repeat the full 'look' of any character who appears so they look the same everywhere.\n"
         'Reply ONLY JSON: {"beats": [{"speaker": "Narrator", "gender": "male", "narration": "", "stock_query": "", "image_prompts": ["", ""]}]}')
     data = ask_json(prompt, f"chapter {i + 1}", temperature=0.8, tokens=4096)
-    beats = [b for b in data.get("beats", []) if str(b.get("narration", "")).strip()]
+    if isinstance(data, list):             # a bare list of beats
+        data = {"beats": data}
+    raw = data.get("beats", []) if isinstance(data, dict) else []
+    beats = [b for b in raw if isinstance(b, dict) and str(b.get("narration", "")).strip()]
     if not beats:
         raise FactoryError(f"Chapter {i + 1} ki script nahi mili")
     for b in beats:
@@ -139,7 +146,15 @@ def write_chapter(idea: dict, ol: dict, i: int, prev_tail: str) -> list:
 def write_script(idea: dict, ol: dict) -> list:
     beats, tail = [], ""
     for i in range(len(ol["chapters"])):
-        got = write_chapter(idea, ol, i, tail)
+        got = None
+        for attempt in (1, 2, 3):          # a chapter must not kill a 40-minute run
+            try:
+                got = write_chapter(idea, ol, i, tail)
+                break
+            except (FactoryError, AttributeError, KeyError, TypeError, ValueError) as e:
+                log(f"chapter {i + 1}: try {attempt} fail: {str(e)[:100]}")
+        if not got:
+            raise FactoryError(f"Chapter {i + 1} 3 baar try karke bhi nahi bana")
         tail = got[-1]["narration"][-160:]
         beats += got
         log(f"chapter {i + 1}/{len(ol['chapters'])}: {len(got)} beats")
