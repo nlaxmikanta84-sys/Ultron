@@ -284,6 +284,9 @@ def main() -> int:
     beats = write_script(idea, ol)
     for b in beats:                       # make_voice reads these keys
         b.setdefault("speaker", "Narrator")
+    why = F._safety.review({"title": ol.get("title", ""), "narration": " ".join(b["narration"] for b in beats)}, ask_json)
+    if why:
+        raise FactoryError("Safety check ne video roka (upload nahi hoga): " + why)
     seo = F.seo_pack(idea, {"scenes": beats, "description": ""}, long=True)
     title = (seo.get("title") if seo.get("used") else None) or ol["title"]
 

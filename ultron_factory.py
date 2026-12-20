@@ -21,6 +21,8 @@ import wave
 
 import requests
 
+import ultron_safety as _safety
+
 API = "https://generativelanguage.googleapis.com/v1beta/models"
 OUT = pathlib.Path(os.getenv("OUT_DIR", "out"))
 W, H, FPS = 1080, 1920, 30
@@ -239,6 +241,13 @@ def write_script(idea: dict) -> dict:
 
 
 # ---------------------------------------------------------------------------- SEO
+def gem_json(prompt: str, what: str, temperature: float = 0.0, tokens: int = 512):
+    data = gem_try(TEXT_MODELS, lambda m: {"contents": [{"parts": [{"text": prompt}]}],
+                   "generationConfig": {"temperature": temperature, "maxOutputTokens": tokens,
+                                        "responseMimeType": "application/json"}}, what)
+    return parse_json(parts_text(data))
+
+
 def youtube_suggestions(query: str, limit: int = 10) -> list:
     """Real YouTube search-box suggestions (what people actually type). Best effort, never fatal."""
     try:
@@ -456,7 +465,7 @@ def make_images(scenes: list, folder: pathlib.Path) -> list:
         if s.get("reuse_prev") and paths:
             shutil.copy(paths[-1], p)       # same picture, the next shot zooms the other way
             how = "reuse"
-        elif gemini_image(s.get("image_prompt") or s.get("stock_query") or "ancient Indian temple at dawn", p):
+        elif gemini_image(_safety.clean_image_prompt(s.get("image_prompt") or s.get("stock_query") or "ancient Indian temple at dawn"), p):
             good.append(p)
         else:
             how = "pexels"
@@ -615,6 +624,10 @@ def main() -> int:
 
     idea = pick_idea(recent_titles(token), trending_titles(token))
     script = write_script(idea)
+    why = _safety.review({"title": script.get("title", ""), "narration": " ".join(x["narration"] for x in script["scenes"])},
+                         lambda p, w, **k: gem_json(p, w, **k))
+    if why:
+        raise FactoryError("Safety check ne video roka (upload nahi hoga): " + why)
     seo = seo_pack(idea, script)
     if seo.get("used"):
         for k in ("title", "description", "tags", "hashtags"):
